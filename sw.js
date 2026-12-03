@@ -1,5 +1,5 @@
 // Garde la page de l'app en mémoire pour qu'elle s'ouvre vite ; les bons viennent toujours de Google.
-const C='bons-v1', F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','favicon.png'];
+const C='bons-v2', F=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','favicon-v2.png','icon-v2-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{
