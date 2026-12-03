@@ -144,6 +144,11 @@ body{background:light-dark(#f2f2f7,#000)}
 .dl input{margin-top:8px}
 .ios .dl input{background:light-dark(#fff,#1c1c1e);border-radius:8px;padding:10px}
 .stp input.qte{width:56px;height:40px;text-align:center;font-weight:600;padding:0;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;font-variant-numeric:tabular-nums}
+.sigpad{display:block;width:100%;aspect-ratio:3/1;background:#fff;border:1.5px dashed var(--mut);border-radius:10px;touch-action:none;margin-top:6px;cursor:crosshair}
+.sigimg{display:block;width:100%;aspect-ratio:3/1;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:6px}
+.sigact{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;font-size:13px;color:var(--mut)}
+.lnk{border:0;background:none;color:var(--pri);font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:0 4px;cursor:pointer;flex:none}
+label.chk{gap:12px;cursor:pointer}.chk input{width:22px;height:22px;flex:none;accent-color:var(--pri);margin:0}
 </style>
 </head>
 <body>
@@ -228,10 +233,31 @@ function vBon(){
    ${lock?'':`<button class="row add" data-a="addart">${I.plus}Ajouter un article</button>`}</div>
   <div class="lbl">Notes</div><div class="grp"><label class="fld"><span class="fl">Notes / à compléter</span><textarea data-f="notes" placeholder="Ce qui reste à faire, remarques"${d}>${esc(b.notes)}</textarea></label></div>
   <div class="lbl">Approbation du client</div><div class="grp">${f('nomClient','Nom du client','text','Qui a approuvé')}${f('approuveLe','Approuvé le','date')}
+   ${sigHtml(b,lock)}
    <div class="fld"><span class="fl">Créé par</span><div class="ro">${esc(b.creePar)}</div></div></div>
   ${lock?'':`<button class="btn ok" data-a="fin">Marquer le bon terminé</button>`}
   ${b.statut==='Terminé'&&S.peutTransferer?`<button class="btn" data-a="trans">Transférer vers SharePoint maintenant</button>`:''}
   </div>`+nav();
+}
+function sigHtml(b,lock){
+  const d=lock?' disabled':'';
+  const abs=`<label class="row chk"><input type="checkbox" data-f2="absent"${b.absent?' checked':''}${d}><span class="rb">Client absent (ne peut pas signer)</span></label>`;
+  if(b.absent)return abs+`<label class="fld"><span class="fl">Pourquoi le client n'a pas signé (obligatoire)</span><textarea data-f="absentNote" placeholder="Ex. : client parti, clé laissée au concierge"${d}>${esc(b.absentNote)}</textarea></label>`;
+  const zone=b.sig?`<img class="sigimg" src="${b.sig}" alt="Signature du client">`:(lock?'<div class="ro">Pas de signature</div>':`<canvas class="sigpad" id="sigpad" width="600" height="200" aria-label="Zone de signature du client"></canvas>`);
+  return `<div class="fld"><span class="fl">Signature du client${b.sigLe?' · '+esc(b.sigLe):''}</span>${zone}${lock?'':`<div class="sigact">${b.sig?'<span>Signature enregistrée</span><button class="lnk" data-a="sigclr">Refaire</button>':'<span>Le client signe avec le doigt</span><button class="lnk" data-a="sigclr">Effacer</button>'}</div>`}</div>`+(lock&&!b.absent?'':abs);
+}
+let padTimer=null;
+function initPad(){
+  const c=document.getElementById('sigpad');if(!c)return;
+  const x=c.getContext('2d');x.lineWidth=3.2;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#111';
+  let on=false,px=0,py=0,traits=0;
+  const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+  c.addEventListener('pointerdown',e=>{e.preventDefault();clearTimeout(padTimer);on=true;try{c.setPointerCapture(e.pointerId)}catch(_){}[px,py]=pos(e);x.beginPath();x.arc(px,py,1.6,0,7);x.fillStyle='#111';x.fill()});
+  c.addEventListener('pointermove',e=>{if(!on)return;e.preventDefault();const[nx,ny]=pos(e);x.beginPath();x.moveTo(px,py);x.lineTo(nx,ny);x.stroke();px=nx;py=ny});
+  const fin=()=>{if(!on)return;on=false;traits++;clearTimeout(padTimer);padTimer=setTimeout(()=>{const b=S.cur;if(!b||ferme()||!document.body.contains(c))return;
+    b.sig=c.toDataURL('image/png');if(!b.approuveLe){b.approuveLe=today();const i=document.querySelector('[data-f="approuveLe"]');if(i)i.value=b.approuveLe}
+    const a=c.parentNode.querySelector('.sigact span');if(a)a.textContent='Signature enregistrée';aSauver()},700)};
+  c.addEventListener('pointerup',fin);c.addEventListener('pointercancel',fin);c.addEventListener('pointerleave',fin);
 }
 function vInst(){
   const S2={ios:['iPhone',['Ouvre le lien de l\'app dans <b>Safari</b> (pas dans Chrome).','Touche le bouton <b>Partager</b> (le carré avec une flèche vers le haut).','Choisis <b>Sur l\'écran d\'accueil</b>, puis <b>Ajouter</b>.','Ouvre l\'app avec la nouvelle icône sur ton écran d\'accueil.']],
@@ -270,6 +296,7 @@ function render(){
   const s2=ph.querySelector('.scr');if(s2&&key===lastKey)s2.scrollTop=st;
   lastKey=key;
   if(S.sheet)drawList();
+  initPad();
 }
 function setSave(t,err){S.save=t;const e=document.getElementById('st');if(e){e.textContent=t;e.className='st'+(err?' err':'')}}
 function oups(e){
@@ -348,7 +375,13 @@ async function act(a,i,e){
    case 'hors':b.mat.push({a:S.q.trim(),c:'',q:1,x:1});S.sheet=false;aSauver();break;
    case 'plus':b.mat[+i].q=(+b.mat[+i].q||0)+1;aSauver();break;
    case 'minus':b.mat[+i].q=(+b.mat[+i].q||0)-1;if(b.mat[+i].q<=0)b.mat.splice(+i,1);aSauver();break;
-   case 'fin':S.dlg='fin';break;
+   case 'fin':{
+    const vide=s=>!String(s||'').trim();
+    if(b.absent&&vide(b.absentNote)){S.dlg={titre:'Note manquante',msg:'Le client est absent : écris pourquoi il n\'a pas signé, dans la section « Approbation du client ».'};break}
+    if(!b.absent&&!b.sig){S.dlg={titre:'Signature manquante',msg:'Fais signer le client dans la section « Approbation du client », ou coche « Client absent ».'};break}
+    if(!b.absent&&vide(b.nomClient)){S.dlg={titre:'Nom manquant',msg:'Écris le nom de la personne qui a signé, dans « Nom du client ».'};break}
+    S.dlg='fin';break}
+   case 'sigclr':clearTimeout(padTimer);b.sig='';b.sigLe='';aSauver();break;
    case 'trans':S.dlg='trans';break;
    case 'transyes':{
     S.busy='trans';render();
@@ -372,6 +405,7 @@ ph.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.di
 const onField=e=>{const t=e.target,b=S.cur;
   if(t.id==='q'){if(e.type==='input'&&S.q!==t.value){S.q=t.value;drawList()}return}
   if(!b||ferme())return;
+  if(t.dataset.f2){if(e.type==='change'){b[t.dataset.f2]=t.checked;aSauver();render()}return}
   if(t.dataset.f){b[t.dataset.f]=t.value;if(t.dataset.f==='titre'){}aSauver()}
   else if(t.dataset.mo!=null){b.mo[+t.dataset.mo][t.dataset.k]=t.value;aSauver()}
   else if(t.dataset.q!=null){const m=b.mat[+t.dataset.q],v=parseFloat(String(t.value).replace(',','.'));
