@@ -209,7 +209,7 @@ function vBon(){
   const lock=ferme(),d=lock?' disabled':'';
   const f=(k,l,t='text',ph='',extra='')=>`<label class="fld"><span class="fl">${l}</span><input type="${t}" data-f="${k}" value="${esc(b[k])}" placeholder="${ph}"${extra}${d}></label>`;
   const opts=(list,v,vide='Choisir')=>`<option value="">${vide}</option>`+list.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+(v&&!list.includes(v)?`<option selected>${esc(v)}</option>`:'');
-  return top+`<div class="scr">${lock?`<div class="lock">Ce bon est terminé. Il est verrouillé et sera transféré pour la facturation.</div>`:''}
+  return top+`<div class="scr">${lock?`<div class="lock">${b.statut==='Transféré'?'Ce bon a été transféré vers SharePoint.':'Ce bon est terminé. Il est verrouillé et sera transféré pour la facturation.'}</div>`:''}
   ${b.statut&&!lock?`<div class="lock" style="background:var(--orb);color:var(--or)">Statut : ${esc(b.statut)}</div>`:''}
   <div class="lbl">Bon</div><div class="grp">
    ${f('titre','Titre du bon','text','Ex. : Ajout prises cuisine',' maxlength="80"')}${f('date','Date','date')}
@@ -230,6 +230,7 @@ function vBon(){
   <div class="lbl">Approbation du client</div><div class="grp">${f('nomClient','Nom du client','text','Qui a approuvé')}${f('approuveLe','Approuvé le','date')}
    <div class="fld"><span class="fl">Créé par</span><div class="ro">${esc(b.creePar)}</div></div></div>
   ${lock?'':`<button class="btn ok" data-a="fin">Marquer le bon terminé</button>`}
+  ${b.statut==='Terminé'&&S.peutTransferer?`<button class="btn" data-a="trans">Transférer vers SharePoint maintenant</button>`:''}
   </div>`+nav();
 }
 function vInst(){
@@ -257,7 +258,8 @@ function drawList(){
 function dlg(){
   if(S.dlg==='fin')return `<div class="ov c"><div class="dl" role="alertdialog" aria-label="Confirmer"><h2>Marquer ${esc(S.cur.no)} terminé ?</h2><p>Le bon sera verrouillé. Tu ne pourras plus le modifier.</p><div class="dla"><button data-a="no">Annuler</button><button data-a="yes"${S.busy?' disabled':''}>${S.busy?'Un instant…':'Terminé'}</button></div></div></div>`;
   if(S.dlg==='new')return `<div class="ov c"><div class="dl" role="dialog" aria-label="Nouveau bon"><h2>Nouveau bon</h2><p>Il recevra automatiquement le prochain numéro.</p><input id="nt" maxlength="80" placeholder="Titre du bon (ex. : Rénovation Tremblay)" autocomplete="off"><div class="dla" style="margin-top:14px"><button data-a="no">Annuler</button><button data-a="create"${S.busy?' disabled':''}>${S.busy?'Création…':'Créer le bon'}</button></div></div></div>`;
-  if(S.dlg&&S.dlg.msg)return `<div class="ov c"><div class="dl" role="alertdialog"><h2>Oups</h2><p>${esc(S.dlg.msg)}</p><div class="dla"><button data-a="no">OK</button></div></div></div>`;
+  if(S.dlg==='trans')return `<div class="ov c"><div class="dl" role="alertdialog" aria-label="Confirmer"><h2>Transférer ${esc(S.cur.no)} ?</h2><p>Le bon part tout de suite vers SharePoint pour la facturation, puis il disparaît de la liste.</p><div class="dla"><button data-a="no">Annuler</button><button data-a="transyes"${S.busy?' disabled':''}>${S.busy?'Envoi…':'Transférer'}</button></div></div></div>`;
+  if(S.dlg&&S.dlg.msg)return `<div class="ov c"><div class="dl" role="alertdialog"><h2>${esc(S.dlg.titre||'Oups')}</h2><p>${esc(S.dlg.msg)}</p><div class="dla"><button data-a="no">OK</button></div></div></div>`;
   return '';
 }
 let lastKey='';
@@ -277,7 +279,7 @@ function oups(e){
 }
 
 /* ---------- serveur ---------- */
-function appliquer(r){Object.assign(S,{nom:r.nom,voitTout:r.voitTout,techs:r.techs,articles:r.articles,types:r.types,monTech:r.monTech})}
+function appliquer(r){Object.assign(S,{nom:r.nom,voitTout:r.voitTout,techs:r.techs,articles:r.articles,types:r.types,monTech:r.monTech,peutTransferer:!!r.peutTransferer})}
 async function demarrer(){
   if(S.jeton){
     try{const r=await run('appSession',S.jeton);if(!r.erreur){appliquer(r);S.view='list';render();charger();return}}catch(e){}
@@ -347,6 +349,14 @@ async function act(a,i,e){
    case 'plus':b.mat[+i].q=(+b.mat[+i].q||0)+1;aSauver();break;
    case 'minus':b.mat[+i].q=(+b.mat[+i].q||0)-1;if(b.mat[+i].q<=0)b.mat.splice(+i,1);aSauver();break;
    case 'fin':S.dlg='fin';break;
+   case 'trans':S.dlg='trans';break;
+   case 'transyes':{
+    S.busy='trans';render();
+    try{const r=await run('appTransferer',S.jeton,b.id);S.busy='';
+      if(r.erreur){S.dlg={msg:r.erreur};render();return}
+      b.statut='Transféré';S.dlg={msg:r.ok,titre:'Transféré'};render();
+    }catch(x){oups(x)}
+    return}
    case 'no':S.dlg=null;S.busy='';break;
    case 'yes':{
     S.busy='fin';render();clearTimeout(minuterie);if(enCours)await enCours;sale=false;
