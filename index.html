@@ -143,6 +143,7 @@ body{background:light-dark(#f2f2f7,#000)}
 .top .ib.txt{font-size:15px}
 .dl input{margin-top:8px}
 .ios .dl input{background:light-dark(#fff,#1c1c1e);border-radius:8px;padding:10px}
+.stp input.qte{width:56px;height:40px;text-align:center;font-weight:600;padding:0;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -222,7 +223,7 @@ function vBon(){
    ${!b.mo.length&&lock?'<div class="row rs">Aucune heure</div>':''}
    ${lock?'':`<button class="row add" data-a="addmo">${I.plus}Ajouter un technicien</button>`}</div>
   <div class="lbl">Matériel</div><div class="grp">
-   ${b.mat.map((m,i)=>`<div class="mat${m.x?' hors':''}"><div class="nm">${esc(m.a)}<small>${m.x?'Hors liste':esc(m.c)}</small></div>${lock?`<span class="qty">× ${esc(m.q)}</span>`:`<div class="stp"><button data-a="minus" data-i="${i}" aria-label="Moins">−</button><b>${esc(m.q)}</b><button data-a="plus" data-i="${i}" aria-label="Plus">+</button></div>`}</div>`).join('')}
+   ${b.mat.map((m,i)=>`<div class="mat${m.x?' hors':''}"><div class="nm">${esc(m.a)}<small>${m.x?'Hors liste':esc(m.c)}</small></div>${lock?`<span class="qty">× ${esc(m.q)}</span>`:`<div class="stp"><button data-a="minus" data-i="${i}" aria-label="Moins">−</button><input class="qte" data-q="${i}" inputmode="decimal" enterkeyhint="done" value="${esc(m.q)}" aria-label="Quantité"><button data-a="plus" data-i="${i}" aria-label="Plus">+</button></div>`}</div>`).join('')}
    ${!b.mat.length&&lock?'<div class="row rs">Aucun matériel</div>':''}
    ${lock?'':`<button class="row add" data-a="addart">${I.plus}Ajouter un article</button>`}</div>
   <div class="lbl">Notes</div><div class="grp"><label class="fld"><span class="fl">Notes / à compléter</span><textarea data-f="notes" placeholder="Ce qui reste à faire, remarques"${d}>${esc(b.notes)}</textarea></label></div>
@@ -362,11 +363,16 @@ const onField=e=>{const t=e.target,b=S.cur;
   if(t.id==='q'){if(e.type==='input'&&S.q!==t.value){S.q=t.value;drawList()}return}
   if(!b||ferme())return;
   if(t.dataset.f){b[t.dataset.f]=t.value;if(t.dataset.f==='titre'){}aSauver()}
-  else if(t.dataset.mo!=null){b.mo[+t.dataset.mo][t.dataset.k]=t.value;aSauver()}};
+  else if(t.dataset.mo!=null){b.mo[+t.dataset.mo][t.dataset.k]=t.value;aSauver()}
+  else if(t.dataset.q!=null){const m=b.mat[+t.dataset.q],v=parseFloat(String(t.value).replace(',','.'));
+    if(e.type==='input'){if(v>0){m.q=Math.round(v*100)/100;aSauver()}}else t.value=m.q}};
+ph.addEventListener('focusin',e=>{if(e.target.classList.contains('qte')){e.target.dataset.sel='1';setTimeout(()=>e.target.select(),0)}});
+ph.addEventListener('pointerup',e=>{const t=e.target;if(t.classList&&t.classList.contains('qte')&&t.dataset.sel){delete t.dataset.sel;setTimeout(()=>t.select(),0)}});
 ph.addEventListener('input',onField);ph.addEventListener('change',onField);
 ph.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='c')act('login');
   if(e.key==='Enter'&&e.target.id==='nt')act('create');
+  if(e.key==='Enter'&&e.target.classList.contains('qte'))e.target.blur();
   if(e.key==='Escape'&&(S.sheet||S.dlg)){S.sheet=false;S.dlg=null;render()}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')sauver()});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installable=e;if(S.view==='inst')render()});
